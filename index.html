@@ -1,0 +1,242 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="theme-color" content="#5c3a21">
+<title>قهوة بونوارة - نظام الولاء</title>
+<link id="pwaManifest" rel="manifest">
+<style>
+body { font-family: Tahoma, Arial, sans-serif; background: #f4efe6; color: #2c1e16; margin: 0; padding: 15px; }
+.container { max-width: 420px; margin: auto; background: #fff; border-radius: 16px; padding: 20px; box-shadow: 0 4px 15px rgba(0,0,0,0.08); }
+h1, h2 { text-align: center; color: #5c3a21; margin-top: 0; }
+.tabs { display: flex; gap: 8px; margin-bottom: 18px; }
+.tab { flex: 1; padding: 10px; border: none; border-radius: 10px; background: #e8dfd5; font-weight: bold; cursor: pointer; }
+.tab.active { background: #5c3a21; color: #fff; }
+input, button.action { width: 100%; padding: 12px; margin: 8px 0; border-radius: 10px; border: 1px solid #d3c5b8; box-sizing: border-box; font-size: 15px; }
+button.action { background: #6f4e37; color: #fff; border: none; font-weight: bold; cursor: pointer; }
+button.action:hover { background: #523826; }
+.stamps { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin: 15px 0; }
+.stamp { height: 55px; border-radius: 12px; border: 2px dashed #c4b09d; display: flex; align-items: center; justify-content: center; font-size: 22px; background: #faf6f2; }
+.stamp.filled { background: #6f4e37; color: #fff; border-style: solid; }
+.card-box { background: #faf6f2; padding: 14px; border-radius: 12px; border: 1px solid #e6dacd; margin-top: 10px; text-align: center; }
+.promo { background: #fff3cd; color: #856404; padding: 10px; border-radius: 10px; font-size: 14px; text-align: center; margin-bottom: 12px; }
+.stats { display: flex; justify-content: space-around; background: #2c1e16; color: #fff; padding: 12px; border-radius: 12px; margin-top: 15px; text-align: center; }
+.hidden { display: none; }
+</style>
+</head>
+<body>
+<div class="container">
+<h1>☕ قهوة بونوارة</h1>
+<div class="tabs">
+<button class="tab active" onclick="switchTab('client')">واجهة الزبون</button>
+<button class="tab" onclick="switchTab('admin')">لوحة الباريستا 🔒</button>
+</div> 
+
+<!-- واجهة الزبون -->
+<div id="clientView">
+<div class="promo">🎁 عرض اليوم: نقاط مضاعفة (x2) من 10:00 إلى 14:00!</div>
+<input type="tel" id="clientPhone" placeholder="أدخل رقم هاتفك (مثال: 0550123456)">
+<button class="action" onclick="loadClient()">عرض بطاقتي ونقاطي</button>
+<div id="clientCard" class="card-box hidden">
+<h3 id="welcomeMsg"></h3>
+<p>اجمع 7 طوابع واحصل على <strong>القهوة الثامنة مجاناً!</strong></p>
+<div class="stamps" id="stampsGrid"></div>
+<p id="rewardStatus" style="font-weight:bold; color:#2e7d32;"></p>
+<div style="font-size:13px; color:#666; margin-top:10px;">
+كودك الخاص (اعرضه للباريستا): <strong id="displayCode"></strong>
+</div>
+</div>
+</div> 
+
+<!-- شاشة قفل الباريستا -->
+<div id="adminLoginView" class="hidden">
+<h2>🔒 دخول الباريستا</h2>
+<input type="password" id="adminPin" inputmode="numeric" placeholder="أدخل الرمز السري للباريستا" onkeyup="if(event.key==='Enter') verifyAdmin()">
+<button class="action" onclick="verifyAdmin()">فتح اللوحة</button>
+<p id="loginMsg" style="text-align:center; font-weight:bold; color:#c62828;"></p>
+</div> 
+
+<!-- لوحة الباريستا وصاحب المقهى -->
+<div id="adminView" class="hidden">
+<h2>تسجيل طلب للزبون</h2>
+<input type="tel" id="adminPhone" placeholder="رقم هاتف الزبون">
+<input type="number" id="orderAmount" placeholder="مبلغ الطلب (دج) - مثال: 150">
+<label style="font-size:14px;"><input type="checkbox" id="doublePoints" style="width:auto;"> تفعيل نقاط مضاعفة (x2)</label>
+<button class="action" onclick="addStamp()">+ إضافة نقطة وتسجيل الطلب</button>
+<button class="action" style="background:#2e7d32;" onclick="redeemReward()">🎉 صرف القهوة المجانية (تصفير 7 نقاط)</button>
+<button class="action" style="background:#8d6e63;" onclick="lockAdmin()">🔒 قفل لوحة الباريستا</button>
+<p id="adminMsg" style="text-align:center; font-weight:bold;"></p>
+<div class="stats">
+<div>الزبائن<br><strong id="totalClients">0</strong></div>
+<div>الطلبات<br><strong id="totalOrders">0</strong></div>
+<div>المداخيل المسجلة<br><strong id="totalRevenue">0 دج</strong></div>
+</div>
+</div>
+</div> 
+
+<script>
+(function setupPWA() {
+const iconSvg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 192 192"><rect width="192" height="192" rx="36" fill="#5c3a21"/><text x="96" y="122" font-size="96" text-anchor="middle">☕</text></svg>`;
+const iconUrl = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(iconSvg);
+const manifest = {
+name: 'قهوة بونوارة - نظام الولاء',
+short_name: 'قهوة بونوارة',
+start_url: '.',
+display: 'standalone',
+background_color: '#f4efe6',
+theme_color: '#5c3a21',
+icons: [
+{ src: iconUrl, sizes: '192x192', type: 'image/svg+xml' },
+{ src: iconUrl, sizes: '512x512', type: 'image/svg+xml' }
+]
+};
+const manifestBlob = new Blob([JSON.stringify(manifest)], { type: 'application/manifest+json' });
+document.getElementById('pwaManifest').href = URL.createObjectURL(manifestBlob);
+})(); 
+
+const MAX_STAMPS = 7;
+const ADMIN_PIN = '092001';
+let isAdminUnlocked = false;
+let db = JSON.parse(localStorage.getItem('cafeLoyaltyDB')) || { users: {}, orders: 0, revenue: 0 }; 
+
+function saveDB() {
+localStorage.setItem('cafeLoyaltyDB', JSON.stringify(db));
+updateStats();
+} 
+
+function switchTab(tab) {
+document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+document.getElementById('clientView').classList.add('hidden');
+document.getElementById('adminLoginView').classList.add('hidden');
+document.getElementById('adminView').classList.add('hidden'); 
+
+if (tab === 'client') {
+document.querySelectorAll('.tab')[0].classList.add('active');
+document.getElementById('clientView').classList.remove('hidden');
+} else {
+document.querySelectorAll('.tab')[1].classList.add('active');
+if (isAdminUnlocked) {
+document.getElementById('adminView').classList.remove('hidden');
+updateStats();
+} else {
+document.getElementById('loginMsg').textContent = '';
+document.getElementById('adminPin').value = '';
+document.getElementById('adminLoginView').classList.remove('hidden');
+}
+}
+} 
+
+function verifyAdmin() {
+const pin = document.getElementById('adminPin').value.trim();
+if (pin === ADMIN_PIN) {
+isAdminUnlocked = true;
+document.getElementById('adminLoginView').classList.add('hidden');
+document.getElementById('adminView').classList.remove('hidden');
+updateStats();
+} else {
+document.getElementById('loginMsg').textContent = '❌ الرمز السري غير صحيح.';
+}
+} 
+
+function lockAdmin() {
+isAdminUnlocked = false;
+switchTab('client');
+} 
+
+function loadClient() {
+const phone = document.getElementById('clientPhone').value.trim();
+if (!phone) return alert('يرجى إدخال رقم الهاتف');
+if (!db.users[phone]) {
+db.users[phone] = { points: 1 };
+saveDB();
+}
+renderStamps(phone);
+} 
+
+function renderStamps(phone) {
+const user = db.users[phone];
+if (!user) return; 
+
+const points = Math.min(user.points, MAX_STAMPS);
+document.getElementById('clientCard').classList.remove('hidden');
+document.getElementById('welcomeMsg').textContent = `أهلاً بك، لديك ${user.points} طابع`;
+document.getElementById('displayCode').textContent = phone; 
+
+const grid = document.getElementById('stampsGrid');
+grid.innerHTML = ''; 
+
+for (let i = 1; i <= MAX_STAMPS; i++) {
+const div = document.createElement('div');
+div.className = 'stamp' + (i <= points ? ' filled' : '');
+div.textContent = i <= points ? '☕' : i;
+grid.appendChild(div);
+} 
+
+const statusEl = document.getElementById('rewardStatus');
+if (user.points >= MAX_STAMPS) {
+statusEl.textContent = '🎉 مبروك! يمكنك الآن طلب القهوة الثامنة مجاناً.';
+} else {
+statusEl.textContent = `متبقي لك ${MAX_STAMPS - points} طوابع للحصول على قهوة مجانية.`;
+}
+} 
+
+function addStamp() {
+if (!isAdminUnlocked) return;
+const phone = document.getElementById('adminPhone').value.trim();
+const amount = parseFloat(document.getElementById('orderAmount').value) || 0;
+const isDouble = document.getElementById('doublePoints').checked;
+const msgEl = document.getElementById('adminMsg');
+
+if (!phone) {
+msgEl.style.color = '#c62828';
+msgEl.textContent = '❌ أدخل رقم هاتف الزبون أولاً.';
+return;
+}
+
+if (!db.users[phone]) {
+db.users[phone] = { points: 0 };
+}
+
+const addedPoints = isDouble ? 2 : 1;
+db.users[phone].points += addedPoints;
+db.orders += 1;
+db.revenue += amount;
+saveDB();
+
+msgEl.style.color = '#2e7d32';
+msgEl.textContent = `✅ تمت إضافة ${addedPoints} نقطة للرقم ${phone} (المجموع: ${db.users[phone].points})`;
+document.getElementById('orderAmount').value = '';
+}
+
+function redeemReward() {
+if (!isAdminUnlocked) return;
+const phone = document.getElementById('adminPhone').value.trim();
+const msgEl = document.getElementById('adminMsg');
+
+if (!phone || !db.users[phone]) {
+msgEl.style.color = '#c62828';
+msgEl.textContent = '❌ الزبون غير مسجل.';
+return;
+}
+
+if (db.users[phone].points < MAX_STAMPS) {
+msgEl.style.color = '#c62828';
+msgEl.textContent = `❌ رصيد الزبون غير كافٍ (${db.users[phone].points}/${MAX_STAMPS}).`;
+return;
+}
+
+db.users[phone].points -= MAX_STAMPS;
+saveDB();
+msgEl.style.color = '#2e7d32';
+msgEl.textContent = `🎉 تم صرف القهوة المجانية! المتبقي: ${db.users[phone].points} طابع.`;
+}
+
+function updateStats() {
+document.getElementById('totalClients').textContent = Object.keys(db.users).length;
+document.getElementById('totalOrders').textContent = db.orders;
+document.getElementById('totalRevenue').textContent = db.revenue + ' دج';
+}
+</script>
+</body>
+</html>
